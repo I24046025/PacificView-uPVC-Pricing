@@ -135,6 +135,7 @@
   .custom-dims span { color: var(--ink-soft); font-size: 12px; }
   .custom-msg { margin-top: 4px; font-size: 11.5px; color: var(--tbd); max-width: 230px; }
   .custom-msg[hidden] { display: none; }
+  .custom-msg.info { color: var(--accent); background: var(--surface-alt); border-radius: 4px; padding: 3px 6px; }
   .col-color { min-width: 108px; }
   .col-glass { min-width: 96px; }
   .col-qty { width: 64px; }
@@ -322,17 +323,32 @@
   var CUSTOM_COLOR_FACTOR = 1.3;
   var CUSTOM_MIN_SF = 15; // custom sizes are billed at no less than this area
   var CUSTOM_FEE = 59; // one-time fee per custom-size line, added to the line total
-  // Custom-size pricing: white/black price per square foot, and size limits in inches.
+  // Custom-size pricing: white/black price per square foot, and size limits.
+  // Limits come from the factory's size sheet (美式门窗极限尺寸, Dec 2026) in mm and are
+  // converted to inches rounded inward to 0.1 in, so a size we accept is always one the
+  // factory can build. Casement (Door) is not on the sheet and keeps its inch limits.
   var CUSTOM_RULES = {
-    "Sliding (Window)":  { rate: 29.67, maxW: 76, maxH: 78 },
-    "OXO Sliding":       { rate: 29.67, minW: 47, maxW: 106, minH: 17.5, maxH: 55 },
-    "Double Hung":       { rate: 28.88, maxW: 55, maxH: 90 },
-    "Awning":            { rate: 27.07, minW: 23.5, maxW: 47.5, minH: 23.5, maxH: 47.5 },
-    "Casement (Window)": { rate: 27.07, maxW: 31.5, maxH: 63 },
-    "Fixed":             { rate: 24.22, maxW: 59, maxH: 59 },
-    "Sliding (Door)":    { rate: 35.78, maxW: 96, maxH: 96 },
+    "Sliding (Window)":  { rate: 29.67, mm: { minW: 830,  maxW: 1800, minH: 490, maxH: 1400 } }, // double slider
+    "OXO Sliding":       { rate: 29.67, mm: { minW: 1200, maxW: 2700, minH: 450, maxH: 1400 } }, // XOX slider
+    "Double Hung":       { rate: 28.88, mm: { minW: 510,  maxW: 1100, minH: 820, maxH: 1900 } },
+    "Awning":            { rate: 27.07, mm: { minW: 450,  maxW: 800,  minH: 450, maxH: 1600 } }, // min 450 is the factory's suggestion
+    // Casement (Window): single casement up to 800 mm wide; wider sizes are built as a double
+    // casement, which starts at 900 mm, so widths between the two can't be built.
+    "Casement (Window)": { rate: 27.07, mm: { minW: 450,  maxW: 1600, minH: 450, maxH: 1600, singleMaxW: 800, doubleMinW: 900 } },
+    "Fixed":             { rate: 24.22, mm: { minW: 480,  maxW: 1500, minH: 480, maxH: 1500 } },
+    "Sliding (Door)":    { rate: 35.78, minW: 71.5, minH: 79.5, mm: { maxW: 5900, maxH: 2500 } }, // minimums set by Landmark, not on the sheet
     "Casement (Door)":   { rate: 60.79, maxW: 36, maxH: 96 }
   };
+  Object.keys(CUSTOM_RULES).forEach(function (op) {
+    var rule = CUSTOM_RULES[op], mm = rule.mm;
+    if (!mm) return;
+    if (mm.minW) rule.minW = Math.ceil(mm.minW / 25.4 * 10) / 10;
+    if (mm.maxW) rule.maxW = Math.floor(mm.maxW / 25.4 * 10) / 10;
+    if (mm.minH) rule.minH = Math.ceil(mm.minH / 25.4 * 10) / 10;
+    if (mm.maxH) rule.maxH = Math.floor(mm.maxH / 25.4 * 10) / 10;
+    if (mm.singleMaxW) rule.singleMaxW = Math.floor(mm.singleMaxW / 25.4 * 10) / 10;
+    if (mm.doubleMinW) rule.doubleMinW = Math.ceil(mm.doubleMinW / 25.4 * 10) / 10;
+  });
 
   function limitText(rule) {
     function range(min, max) {
@@ -343,6 +359,9 @@
     }
     var parts = [];
     var w = range(rule.minW, rule.maxW), h = range(rule.minH, rule.maxH);
+    if (rule.singleMaxW) {
+      w = range(rule.minW, rule.singleMaxW) + " (single) or " + range(rule.doubleMinW, rule.maxW) + " (double)";
+    }
     if (w) parts.push("W " + w);
     if (h) parts.push("H " + h);
     return parts.join(", ");
@@ -499,6 +518,7 @@
       var isCustom = sizeLabel === CUSTOM_SIZE;
       dims.hidden = !isCustom;
       customMsg.hidden = true;
+      customMsg.classList.remove("info");
       state.sizeText = sizeLabel + " in";
       var entry = isCustom ? customEntry(op) : findEntry(op, sizeLabel);
 
@@ -537,6 +557,7 @@
         if (stock && stock.white !== null) {
           state.sizeText = stock.label + " in";
           customMsg.textContent = "Standard size — in-stock price applied.";
+          customMsg.classList.add("info");
           customMsg.hidden = false;
           return { white: stock.white, black: stock.black, custom: stock.custom, stock: true };
         }
@@ -547,10 +568,24 @@
           customMsg.hidden = false;
           return null;
         }
+        var isDouble = false;
+        if (rule.singleMaxW && w > rule.singleMaxW) {
+          if (w < rule.doubleMinW) {
+            customMsg.textContent = "We don't make this width. Single casement goes up to " + rule.singleMaxW +
+              " in wide and double casement starts at " + rule.doubleMinW + " in.";
+            customMsg.hidden = false;
+            return null;
+          }
+          isDouble = true;
+          customMsg.textContent = "This will be a double casement since the width exceeds the single casement limit (" +
+            rule.singleMaxW + " in).";
+          customMsg.classList.add("info");
+          customMsg.hidden = false;
+        }
         var sf = w * h / 144;
         if (sf < CUSTOM_MIN_SF) sf = CUSTOM_MIN_SF;
         var std = rule.rate * sf;
-        state.sizeText = w + " x " + h + " in (custom)";
+        state.sizeText = w + " x " + h + " in (custom" + (isDouble ? ", double casement" : "") + ")";
         return { white: std, black: std, custom: std * CUSTOM_COLOR_FACTOR };
       }
 
