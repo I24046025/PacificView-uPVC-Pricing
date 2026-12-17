@@ -326,7 +326,7 @@
   // Custom-size pricing: white/black price per square foot, and size limits.
   // Limits come from the factory's size sheet (美式门窗极限尺寸, Dec 2026) in mm and are
   // converted to inches rounded inward to 0.1 in, so a size we accept is always one the
-  // factory can build. Casement (Door) is not on the sheet and keeps its inch limits.
+  // factory can build. Casement (Door) limits came from the factory separately (Dec 2026).
   var CUSTOM_RULES = {
     "Sliding (Window)":  { rate: 29.67, mm: { minW: 830,  maxW: 1800, minH: 490, maxH: 1400 } }, // double slider
     "OXO Sliding":       { rate: 29.67, mm: { minW: 1200, maxW: 2700, minH: 450, maxH: 1400 } }, // XOX slider
@@ -336,8 +336,8 @@
     // casement, which starts at 900 mm, so widths between the two can't be built.
     "Casement (Window)": { rate: 27.07, mm: { minW: 450,  maxW: 1600, minH: 450, maxH: 1600, singleMaxW: 800, doubleMinW: 900 } },
     "Fixed":             { rate: 24.22, mm: { minW: 480,  maxW: 1500, minH: 480, maxH: 1500 } },
-    "Sliding (Door)":    { rate: 35.78, minW: 71.5, minH: 79.5, mm: { maxW: 5900, maxH: 2500 } }, // minimums set by Landmark, not on the sheet
-    "Casement (Door)":   { rate: 60.79, maxW: 36, maxH: 96 }
+    "Sliding (Door)":    { rate: 35.78, minW: 72, minH: 80, mm: { maxW: 5900, maxH: 2500 } }, // minimums set by Landmark, not on the sheet
+    "Casement (Door)":   { rate: 60.79, mm: { minW: 650,  maxW: 1060, minH: 1830, maxH: 2480 } } // frame size
   };
   Object.keys(CUSTOM_RULES).forEach(function (op) {
     var rule = CUSTOM_RULES[op], mm = rule.mm;
